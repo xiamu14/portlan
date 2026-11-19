@@ -1,0 +1,8 @@
+{
+  "interface": "en0",
+  "proxyPort": 1355,
+  "services": [
+    { "name": "example-app", "port": 3000 },
+    { "name": "example-api", "port": 8080 }
+  ]
+}

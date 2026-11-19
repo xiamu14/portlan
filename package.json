@@ -1,0 +1,22 @@
+{
+  "name": "portlan",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun index.ts start",
+    "stop": "bun index.ts stop",
+    "restart": "bun index.ts restart",
+    "list": "bun index.ts list"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "zx": "^8.8.5"
+  }
+}
