@@ -283,7 +283,7 @@ async function main(): Promise<void> {
       await run("proxy", "stop", "-p", String(config.proxyPort));
       spin.stop("Portless 代理已停止。");
     } else {
-      p.log.info("Portless 代理未运行，跳过。");
+      p.log.info("Portless 代理未运行。");
     }
     p.outro("完成");
     return;
@@ -298,38 +298,57 @@ async function main(): Promise<void> {
   if (ours && (previousIp !== ip || !healthy)) {
     spin.start(previousIp !== ip ? `网络地址已变化：${previousIp ?? "未知"} → ${ip}，正在停止旧代理...` : "代理无响应，正在停止旧代理...");
     await run("proxy", "stop", "-p", String(config.proxyPort));
-    spin.stop("旧代理已停止。");
+    spin.stop(`旧代理${chalk.yellow("已停止")}。`);
   }
 
   if (!ours || previousIp !== ip || !healthy) {
     spin.start(`正在启动 Portless 代理（${ip}:${config.proxyPort}）...`);
     await run("proxy", "start", "-p", String(config.proxyPort), "--no-tls", "--lan", "--ip", ip);
-    spin.stop(`Portless 代理已启动（${ip}:${config.proxyPort}）。`);
+    spin.stop(`Portless 代理${chalk.green("已启动")}（${ip}:${config.proxyPort}）。`);
   } else {
-    p.log.info(`Portless 代理已运行（${ip}:${config.proxyPort}），跳过。`);
+    p.log.info(`Portless 代理${chalk.green("运行中")}（${ip}:${config.proxyPort}）。`);
   }
+
+  const results: Array<{ order: number; log: () => void }> = [];
 
   for (const service of config.services) {
     const hostname = `${service.name}.local`;
+    const url = `http://${hostname}:${config.proxyPort}`;
     if (!await request(service.port)) {
-      p.log.warn(`跳过 ${hostname}：服务 127.0.0.1:${service.port} 未启动或无法正常响应。`);
+      results.push({
+        order: 1,
+        log: () => p.log.warn(`${hostname}（127.0.0.1:${service.port}）${chalk.yellow("未正确启动")}`),
+      });
       continue;
     }
     const existing = (await routes(dir)).find((route) => route.hostname === hostname);
     if (existing && existing.port !== service.port) {
-      p.log.error(`跳过 ${hostname}：现有路由指向端口 ${existing.port}，请手动处理冲突。`);
+      results.push({
+        order: 3,
+        log: () => p.log.error(`${hostname}（127.0.0.1:${service.port}）${chalk.red("路由冲突")}（现有路由指向端口 ${existing.port}），请手动处理。`),
+      });
       continue;
     }
     if (!existing) {
       spin.start(`正在绑定 ${hostname} → 127.0.0.1:${service.port}...`);
       await run("alias", service.name, String(service.port));
-      spin.stop(`已绑定 ${hostname} → 127.0.0.1:${service.port}`);
+      spin.stop(`${chalk.green("已绑定")} ${hostname} → 127.0.0.1:${service.port}`);
     }
     if (await request(config.proxyPort, hostname)) {
-      p.log.success(`${hostname}:${config.proxyPort} 可访问。`);
+      results.push({
+        order: 0,
+        log: () => p.log.success(`${url} ${chalk.green("可访问")}`),
+      });
     } else {
-      p.log.warn(`${hostname}:${config.proxyPort} 已绑定，但代理访问失败。`);
+      results.push({
+        order: 2,
+        log: () => p.log.warn(`${hostname}:${config.proxyPort} ${chalk.yellow("已绑定")}，但${chalk.red("代理访问失败")}`),
+      });
     }
+  }
+
+  for (const item of results.sort((a, b) => a.order - b.order)) {
+    item.log();
   }
 
   p.outro("完成");
